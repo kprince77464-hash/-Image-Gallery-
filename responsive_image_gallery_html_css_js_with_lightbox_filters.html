@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Image Gallery • Lightbox • Filters</title>
+  <style>
+    :root{
+      --bg:#0b0c10;
+      --panel:#11131a;
+      --text:#e8ecf1;
+      --muted:#a9b0bb;
+      --brand:#6ea8ff;
+      --accent:#7ef0c1;
+      --ring: 0 0 0 3px color-mix(in oklab, var(--brand), transparent 70%);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 70% -10%, #1a1d27 0%, #0b0c10 60%);
+      color:var(--text);
+    }
+    .container{max-width:1100px;margin:0 auto;padding:24px}
+    header{
+      display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap
+    }
+    .title{font-size:clamp(1.3rem, 1rem + 1.4vw, 2rem);font-weight:800;letter-spacing:.3px}
+    .subtitle{color:var(--muted);font-size:.95rem}
+
+    /* Filter Bar */
+    .filters{
+      display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px
+    }
+    .btn{cursor:pointer;border:none;background:#161925;color:var(--text);padding:10px 14px;border-radius:999px;font-weight:600;letter-spacing:.2px;transition:transform .15s ease, background .2s ease, box-shadow .2s ease; box-shadow:0 2px 0 #0006, inset 0 0 0 1px #2a2f40}
+    .btn:hover{transform:translateY(-1px)}
+    .btn.active{background:linear-gradient(180deg, #1e2336, #141829); box-shadow:var(--ring)}
+
+    /* Gallery Grid */
+    .grid{
+      display:grid; gap:14px; margin-top:16px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    figure.card{
+      position:relative; margin:0; overflow:hidden; border-radius:18px; background:var(--panel);
+      box-shadow:0 8px 24px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.03);
+      aspect-ratio: 4 / 3;
+      transform:translateZ(0);
+      transition: filter .25s ease, transform .25s ease, opacity .25s ease;
+    }
+    figure.card.hide{opacity:0; transform:scale(.96); pointer-events:none}
+
+    figure.card img{width:100%;height:100%;object-fit:cover; display:block; filter:saturate(1.05) contrast(1.05)}
+
+    /* Hover FX */
+    figure.card::after{
+      content:""; position:absolute; inset:auto 0 0 0; height:40%; pointer-events:none;
+      background:linear-gradient( to top, rgba(0,0,0,.55), transparent 55%);
+      opacity:0; transition:opacity .25s ease
+    }
+    figure.card:hover::after{opacity:1}
+
+    figcaption{
+      position:absolute; left:12px; right:12px; bottom:10px; z-index:2; color:#eef6ff;
+      font-weight:700; letter-spacing:.3px; text-shadow:0 2px 10px rgba(0,0,0,.6);
+      transform: translateY(8px); opacity:0; transition: all .25s ease;
+    }
+    figure.card:hover figcaption{transform: translateY(0); opacity:1}
+
+    /* Lightbox */
+    .lightbox{ position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; place-items:center; z-index:1000; backdrop-filter:saturate(1.2) blur(2px)}
+    .lightbox.open{ display:grid }
+    .lb-wrap{ position:relative; width:min(94vw, 1100px); }
+
+    .lb-media{
+      position:relative; background:#0c0f16; border-radius:18px; overflow:hidden; box-shadow:0 24px 80px rgba(0,0,0,.6);
+    }
+    .lb-media img{ width:100%; height:auto; display:block }
+
+    .lb-caption{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; color:var(--muted) }
+    .lb-title{ color:var(--text); font-weight:700 }
+
+    .iconbtn{ position:absolute; top:50%; transform:translateY(-50%); border:none; background:rgba(0,0,0,.45); backdrop-filter: blur(6px); color:var(--text); width:44px; height:44px; border-radius:50%; display:grid; place-items:center; cursor:pointer; transition: transform .15s ease, background .2s ease; }
+    .iconbtn:hover{ transform:translateY(-50%) scale(1.05) }
+    .prev{ left:-16px }
+    .next{ right:-16px }
+
+    .closebtn{ position:absolute; top:-16px; right:-16px; border:none; width:40px; height:40px; border-radius:50%; cursor:pointer; display:grid; place-items:center; color:#fff; background:linear-gradient(180deg, #ff6b6b, #e14d4d); box-shadow:0 6px 16px rgba(0,0,0,.35) }
+    .closebtn:active{ transform:translateY(1px) }
+
+    /* Small screens tweaks */
+    @media (max-width: 640px){
+      .iconbtn{width:40px;height:40px}
+      .prev{left:4px} .next{right:4px}
+      .closebtn{top:6px; right:6px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="title">✨ Modern Image Gallery</div>
+        <div class="subtitle">Hover to preview, click to open lightbox. Filter by category. Keyboard ← → and Esc supported. Touch swipe enabled.</div>
+      </div>
+      <nav class="filters" aria-label="Image filters">
+        <button class="btn active" data-filter="all">All</button>
+        <button class="btn" data-filter="nature">Nature</button>
+        <button class="btn" data-filter="city">City</button>
+        <button class="btn" data-filter="people">People</button>
+        <button class="btn" data-filter="animals">Animals</button>
+        <button class="btn" data-filter="food">Food</button>
+      </nav>
+    </header>
+
+    <main class="grid" id="gallery" aria-live="polite">
+      <!-- Each figure has one or more categories in data-category -->
+      <!-- Nature -->
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1200&auto=format&fit=crop" alt="Misty mountain range at sunrise" />
+        <figcaption>Sunrise Peaks • Nature</figcaption>
+      </figure>
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1200&auto=format&fit=crop" alt="Forest trail with sunbeams" />
+        <figcaption>Forest Trail • Nature</figcaption>
+      </figure>
+
+      <!-- City -->
+      <figure class="card" data-category="city">
+        <img src="https://images.unsplash.com/photo-1467269204594-9661b134dd2b?q=80&w=1200&auto=format&fit=crop" alt="City skyline at dusk" />
+        <figcaption>Skyline at Dusk • City</figcaption>
+      </figure>
+      <figure class="card" data-category="city">
+        <img src="https://images.unsplash.com/photo-1468436139062-f60a71c5c892?q=80&w=1200&auto=format&fit=crop" alt="Neon street in the rain" />
+        <figcaption>Neon Street • City</figcaption>
+      </figure>
+
+      <!-- People -->
+      <figure class="card" data-category="people">
+        <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=1200&auto=format&fit=crop" alt="Portrait of a smiling woman" />
+        <figcaption>Portrait • People</figcaption>
+      </figure>
+      <figure class="card" data-category="people">
+        <img src="https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?q=80&w=1200&auto=format&fit=crop" alt="Friends walking on the beach" />
+        <figcaption>Beach Walk • People</figcaption>
+      </figure>
+
+      <!-- Animals -->
+      <figure class="card" data-category="animals">
+        <img src="https://images.unsplash.com/photo-1518791841217-8f162f1e1131?q=80&w=1200&auto=format&fit=crop" alt="Curious kitten" />
+        <figcaption>Curious Kitten • Animals</figcaption>
+      </figure>
+      <figure class="card" data-category="animals">
+        <img src="https://images.unsplash.com/photo-1508672019048-805c876b67e2?q=80&w=1200&auto=format&fit=crop" alt="Eagle in flight" />
+        <figcaption>Flight • Animals</figcaption>
+      </figure>
+
+      <!-- Food -->
+      <figure class="card" data-category="food">
+        <img src="https://images.unsplash.com/photo-1505575972945-341a4a362f6a?q=80&w=1200&auto=format&fit=crop" alt="Pancakes with berries" />
+        <figcaption>Pancakes • Food</figcaption>
+      </figure>
+      <figure class="card" data-category="food">
+        <img src="https://images.unsplash.com/photo-1490474418585-ba9bad8fd0ea?q=80&w=1200&auto=format&fit=crop" alt="Assorted sushi" />
+        <figcaption>Sushi • Food</figcaption>
+      </figure>
+
+      <!-- Mixed (bonus: multi-category) -->
+      <figure class="card" data-category="city people">
+        <img src="https://images.unsplash.com/photo-1491553895911-0055eca6402d?q=80&w=1200&auto=format&fit=crop" alt="Crowd crossing a city street" />
+        <figcaption>City Crowd • City, People</figcaption>
+      </figure>
+      <figure class="card" data-category="nature animals">
+        <img src="https://images.unsplash.com/photo-1525253013412-55c1a69a5738?q=80&w=1200&auto=format&fit=crop" alt="Deer in a misty field" />
+        <figcaption>Misty Deer • Nature, Animals</figcaption>
+      </figure>
+    </main>
+  </div>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" aria-modal="true" role="dialog" aria-label="Image lightbox">
+    <div class="lb-wrap">
+      <button class="closebtn" id="lbClose" aria-label="Close lightbox">✕</button>
+      <button class="iconbtn prev" id="lbPrev" aria-label="Previous">⟨</button>
+      <div class="lb-media">
+        <img id="lbImage" alt="" />
+      </div>
+      <button class="iconbtn next" id="lbNext" aria-label="Next">⟩</button>
+      <div class="lb-caption">
+        <div class="lb-title" id="lbTitle"></div>
+        <div class="lb-count" id="lbCount"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Utilities ---
+    const $$ = (sel, ctx=document) => Array.from(ctx.querySelectorAll(sel));
+
+    // --- Filters ---
+    const filterBar = document.querySelector('.filters');
+    const gallery = document.getElementById('gallery');
+
+    function applyFilter(key){
+      const cards = $$('.card', gallery);
+      cards.forEach(card=>{
+        const cats = (card.dataset.category||'').split(/\s+/);
+        const show = key==='all' || cats.includes(key);
+        card.classList.toggle('hide', !show);
+        card.setAttribute('aria-hidden', String(!show));
+      });
+      $$('.filters .btn').forEach(b=>b.classList.toggle('active', b.dataset.filter===key));
+    }
+
+    filterBar?.addEventListener('click', (e)=>{
+      const btn = e.target.closest('[data-filter]');
+      if(!btn) return;
+      applyFilter(btn.dataset.filter);
+    });
+
+    // --- Lightbox ---
+    const lightbox = document.getElementById('lightbox');
+    const lbImg   = document.getElementById('lbImage');
+    const lbTitle = document.getElementById('lbTitle');
+    const lbCount = document.getElementById('lbCount');
+
+    let items = [];
+    let idx = 0;
+
+    function rebuildItems(){
+      items = $$('.card', gallery).filter(el=>!el.classList.contains('hide')).map(el=>{
+        return {
+          src: el.querySelector('img')?.src,
+          alt: el.querySelector('img')?.alt || '',
+          title: el.querySelector('figcaption')?.textContent?.trim() || '',
+          el
+        };
+      });
+    }
+
+    function openLightbox(startIndex=0){
+      rebuildItems();
+      if(!items.length) return;
+      idx = Math.max(0, Math.min(startIndex, items.length-1));
+      updateLightbox();
+      lightbox.classList.add('open');
+      document.body.style.overflow='hidden';
+    }
+
+    function closeLightbox(){
+      lightbox.classList.remove('open');
+      document.body.style.overflow='';
+    }
+
+    function updateLightbox(){
+      const it = items[idx];
+      if(!it) return;
+      lbImg.src = it.src;
+      lbImg.alt = it.alt;
+      lbTitle.textContent = it.title;
+      lbCount.textContent = `${idx+1} / ${items.length}`;
+    }
+
+    function next(){ idx = (idx + 1) % items.length; updateLightbox(); }
+    function prev(){ idx = (idx - 1 + items.length) % items.length; updateLightbox(); }
+
+    // Click handlers
+    gallery.addEventListener('click', (e)=>{
+      const fig = e.target.closest('.card');
+      if(!fig || fig.classList.contains('hide')) return;
+      const visible = $$('.card', gallery).filter(el=>!el.classList.contains('hide'));
+      const start = visible.indexOf(fig);
+      openLightbox(start);
+    });
+
+    document.getElementById('lbClose').addEventListener('click', closeLightbox);
+    document.getElementById('lbNext').addEventListener('click', next);
+    document.getElementById('lbPrev').addEventListener('click', prev);
+
+    lightbox.addEventListener('click', (e)=>{
+      if(e.target===lightbox) closeLightbox();
+    });
+
+    // Keyboard support
+    window.addEventListener('keydown', (e)=>{
+      if(!lightbox.classList.contains('open')) return;
+      if(e.key==='Escape') closeLightbox();
+      if(e.key==='ArrowRight') next();
+      if(e.key==='ArrowLeft') prev();
+    });
+
+    // Touch swipe (basic)
+    let startX=0;
+    lbImg.addEventListener('touchstart', e=>{ startX = e.touches[0].clientX; }, {passive:true});
+    lbImg.addEventListener('touchend', e=>{
+      const dx = e.changedTouches[0].clientX - startX;
+      if(Math.abs(dx) > 50){ dx<0 ? next() : prev(); }
+    });
+
+    // Init
+    applyFilter('all');
+  </script>
+</body>
+</html>
